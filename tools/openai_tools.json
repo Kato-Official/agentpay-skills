@@ -2,99 +2,26 @@
   {
     "type": "function",
     "function": {
-      "name": "issue_card",
-      "description": "Issue a real virtual card capped at `amount` USD for a specific merchant. Returns the card details and a spend_request_id. Use single_use=true for a one-time purchase (the card auto-freezes after the first charge). Base URL https://api.agentpay.global ; send header Authorization: Bearer $AGENTPAY_API_KEY. Maps to POST /v1/cards.",
+      "name": "get_me",
+      "description": "GET /v1/me. Verify account, agent status, approval, and environment for the configured API key.",
       "parameters": {
         "type": "object",
-        "properties": {
-          "amount": {
-            "type": "number",
-            "description": "Spend cap in USD dollars."
-          },
-          "merchant": {
-            "type": "string",
-            "description": "Merchant the card is for, e.g. namecheap."
-          },
-          "single_use": {
-            "type": "boolean",
-            "description": "True (default) = one-time card that auto-freezes after the first charge."
-          }
-        },
-        "required": [
-          "amount",
-          "merchant"
-        ]
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
       }
     }
   },
   {
     "type": "function",
     "function": {
-      "name": "complete_purchase",
-      "description": "Hand AgentPay a plain-English purchase task and a spend cap. AgentPay mints a card, drives the merchant checkout in a real browser, auto-handles 3DS, and pays. Async: returns a checkout_id to poll with get_checkout_status. confirm_pay=false stops at the final review without charging. Maps to POST /v1/checkout.",
+      "name": "get_status",
+      "description": "GET /v1/status. Check whether AgentPay is up, module by module.",
       "parameters": {
         "type": "object",
-        "properties": {
-          "task": {
-            "type": "string",
-            "description": "Plain-English description of what to buy."
-          },
-          "merchant": {
-            "type": "string",
-            "description": "Merchant to buy from."
-          },
-          "amount": {
-            "type": "number",
-            "description": "Maximum USD to spend (becomes the card cap)."
-          },
-          "confirm_pay": {
-            "type": "boolean",
-            "description": "False (default) = dry run, stop at review. True = pay autonomously up to the cap."
-          }
-        },
-        "required": [
-          "task",
-          "merchant",
-          "amount"
-        ]
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "get_checkout_status",
-      "description": "Poll a complete_purchase run. Status is one of queued, running, awaiting_approval, needs_login, submitted, blocked. Maps to GET /v1/checkout/{checkout_id}.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "checkout_id": {
-            "type": "string",
-            "description": "The checkout_id returned by complete_purchase."
-          }
-        },
-        "required": [
-          "checkout_id"
-        ]
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "get_spend_status",
-      "description": "Check whether a card from issue_card was charged. Status is one of not_started, authorized, cleared, declined. Maps to GET /v1/spend/{spend_id}.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "spend_id": {
-            "type": "string",
-            "description": "The spend_request_id returned by issue_card."
-          }
-        },
-        "required": [
-          "spend_id"
-        ]
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
       }
     }
   },
@@ -102,25 +29,28 @@
     "type": "function",
     "function": {
       "name": "get_wallet",
-      "description": "The wallet every card and purchase draws on: balance, available (free to assign), reserved (on open cards), pending (bank money in flight), in US dollars. Call it before a purchase when a 402 insufficient_funds is possible. GET /v1/wallet.",
+      "description": "GET /v1/wallet. Read the wallet in whole USD cents. Check frozen and available_cents before issuing a card. Pending funds cannot be spent.",
       "parameters": {
         "type": "object",
         "properties": {},
-        "required": []
+        "required": [],
+        "additionalProperties": false
       }
     }
   },
   {
     "type": "function",
     "function": {
-      "name": "create_topup_link",
-      "description": "When the wallet is short: make a top-up link for `amount` US dollars and give the url to the person. It opens a Stripe page for a card, or for USDC with method stablecoin. The person pays `total`, which is `amount` plus Stripe's own fee at cost (the response carries `fee`, `total` and `fee_note`: tell the person the total); the wallet is credited `amount` the moment Stripe confirms. A bank transfer has no fee. Never type a card yourself. POST /v1/wallet/funding-sessions.",
+      "name": "quote_topup",
+      "description": "GET /v1/wallet/top-ups/quote. Quote provider fee_cents and total_cents for a card or stablecoin top-up.",
       "parameters": {
         "type": "object",
         "properties": {
-          "amount": {
-            "type": "number",
-            "description": "US dollars to add to the wallet. The fee is added on top."
+          "amount_cents": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000000,
+            "description": "Whole USD cents the wallet should receive before fees."
           },
           "method": {
             "type": "string",
@@ -128,20 +58,371 @@
               "card",
               "stablecoin"
             ],
-            "description": "card (default) or stablecoin (USDC). One Stripe page serves one method."
+            "description": "How the top-up is paid: card (default) or stablecoin."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "create_topup_link",
+      "description": "POST /v1/wallet/top-ups. Open a wallet top-up for the owner to pay. Show top_up.fee_cents and top_up.total_cents and share top_up.pay_url privately with the owner. Never ask for card details. The host supplies Idempotency-Key.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000000,
+            "description": "Whole USD cents to add to the wallet before fees."
           },
-          "success_url": {
+          "method": {
             "type": "string",
-            "description": "https page the person lands on after paying (optional)."
+            "enum": [
+              "card",
+              "stablecoin"
+            ],
+            "description": "How the owner will pay. Defaults to card."
           },
-          "cancel_url": {
-            "type": "string",
-            "description": "https page the person lands on if they cancel (optional)."
+          "expect_total_cents": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Total in USD cents including fees, when quoted. A changed fee stops the request."
           }
         },
         "required": [
-          "amount"
-        ]
+          "amount_cents"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_bank_transfer_instructions",
+      "description": "GET /v1/wallet/bank-transfers/instructions. Get zero-fee bank transfer rails, destination instructions, and the account reference_code for the memo.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "issue_card",
+      "description": "POST /v1/cards. Create a controlled virtual card only with owner authorization. Its spending limit is reserved in the wallet. Read card.card_id from the result. No card number or CVV is returned. The host supplies Idempotency-Key.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "limit_cents": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000000,
+            "description": "Maximum spend in whole USD cents."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Card label of up to 60 characters."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "single_use",
+              "multi_use"
+            ],
+            "description": "Defaults to single_use. Choose multi_use only for authorized repeat payments."
+          },
+          "network": {
+            "type": "string",
+            "enum": [
+              "visa",
+              "mastercard"
+            ],
+            "description": "Optional card network matching the account network (GET /v1/cards/network)."
+          }
+        },
+        "required": [
+          "limit_cents"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_cards",
+      "description": "GET /v1/cards. List controlled cards newest first with limit_cents, spent_cents, pending_cents, available_cents, and held_cents. Never returns card numbers or CVVs.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed",
+              "all"
+            ],
+            "description": "Filter cards by status. Defaults to open."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Maximum number of cards to return (1 to 100). Defaults to 50."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_card",
+      "description": "GET /v1/cards/card (query parameter card_id). Read one card's status, limit, spent, pending, available, and held cents. Never returns a card number or CVV.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "description": "The card.card_id returned by issue_card or list_cards."
+          }
+        },
+        "required": [
+          "card_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "set_card_limit",
+      "description": "POST /v1/cards/limit. Change limit_cents on an active card with owner authorization. The host supplies Idempotency-Key.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "description": "The card.card_id to update."
+          },
+          "limit_cents": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000000,
+            "description": "New lifetime spend limit in whole USD cents."
+          }
+        },
+        "required": [
+          "card_id",
+          "limit_cents"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "freeze_card",
+      "description": "POST /v1/cards/freeze. Freeze a card so it cannot be charged until unfrozen. Held wallet funds remain reserved. The host supplies Idempotency-Key.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "description": "The card.card_id to freeze."
+          }
+        },
+        "required": [
+          "card_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "unfreeze_card",
+      "description": "POST /v1/cards/unfreeze. Unfreeze a previously frozen card. The host supplies Idempotency-Key.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "description": "The card.card_id to unfreeze."
+          }
+        },
+        "required": [
+          "card_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "close_card",
+      "description": "POST /v1/cards/close. Permanently close a card and release unused reserve back to the wallet. The host supplies Idempotency-Key.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "description": "The card.card_id to close."
+          }
+        },
+        "required": [
+          "card_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_spend_status",
+      "description": "GET /v1/cards/spend (query parameter card_id). Read purchase.status (not_started, authorized, cleared, declined, cancelled), purchase.settled, and cent amounts for a card.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "description": "The card.card_id from issue_card."
+          }
+        },
+        "required": [
+          "card_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_store_connections",
+      "description": "GET /v1/stores/connections. List saved store logins for this account and whether each connection is active or needs owner sign-in.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "connect_store",
+      "description": "POST /v1/stores/connect. Start an owner store-login handoff for store_id (such as a store domain like allbirds.com). Share handoff.url privately with the owner. Never handle passwords or OTPs. The host supplies Idempotency-Key.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Store identifier or domain, such as allbirds.com."
+          }
+        },
+        "required": [
+          "store_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "check_store_connection",
+      "description": "POST /v1/stores/check. Check whether a saved store login connection is still signed in. The host supplies Idempotency-Key.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "description": "The connection_id from list_store_connections or connect_store."
+          }
+        },
+        "required": [
+          "connection_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "disconnect_store",
+      "description": "POST /v1/stores/disconnect. Remove a saved store login connection and destroy stored session material. The host supplies Idempotency-Key.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "description": "The connection_id to disconnect."
+          }
+        },
+        "required": [
+          "connection_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_events",
+      "description": "GET /v1/events. Read account events oldest first from an integer cursor, optionally filtered by comma-separated event types (such as card.authorized,card.cleared,money.funded,store.connected).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "after": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Only return events after this integer cursor. Defaults to 0."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Maximum number of events to return (1 to 100). Defaults to 50."
+          },
+          "types": {
+            "type": "string",
+            "maxLength": 400,
+            "description": "Optional comma-separated list of event types."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
       }
     }
   }

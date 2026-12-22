@@ -1,466 +1,518 @@
 {
   "info": {
-    "name": "AgentPay API v1",
-    "description": "The payment layer for AI agents. Issue capped virtual cards and let Mooj complete real checkouts. Set the collection variable `apiKey` to your mk_live_ key, then run any request.",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    "name": "AgentPay",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Set AGENTPAY_API_KEY in a private environment. Start with accounts.me.get. Supply resource IDs from your own account. Writes affect real funds. To send one authorized write, review its body, set allow_write to its exact request name and action_id to a fresh unique value in the environment. Reuse that ID only for an identical retry."
   },
   "auth": {
     "type": "bearer",
     "bearer": [
       {
         "key": "token",
-        "value": "{{apiKey}}",
+        "value": "{{AGENTPAY_API_KEY}}",
         "type": "string"
       }
     ]
   },
-  "variable": [
-    {
-      "key": "baseUrl",
-      "value": "https://api.agentpay.global",
-      "type": "string"
-    },
-    {
-      "key": "apiKey",
-      "value": "mk_live_your_key_here",
-      "type": "string"
-    },
-    {
-      "key": "cardId",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "spendRequestId",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "checkoutId",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "connectionId",
-      "value": "",
-      "type": "string"
-    }
-  ],
   "item": [
+    {
+      "name": "Account",
+      "item": [
+        {
+          "name": "accounts.me.get",
+          "request": {
+            "method": "GET",
+            "url": "https://api.agentpay.global/v1/me",
+            "description": "Who you are: your account, your agent and the environment your key works in. Call it first, to check that your key works."
+          }
+        },
+        {
+          "name": "api.status.get",
+          "request": {
+            "method": "GET",
+            "url": "https://api.agentpay.global/v1/status",
+            "description": "Whether AgentPay is up, module by module. Call it before a long task, or when another call fails."
+          }
+        },
+        {
+          "name": "wallet.balance.get",
+          "request": {
+            "method": "GET",
+            "url": "https://api.agentpay.global/v1/wallet",
+            "description": "Your wallet: what it holds, what is set aside for cards, what you can spend now."
+          }
+        },
+        {
+          "name": "wallet.topup.quote",
+          "request": {
+            "method": "GET",
+            "url": "https://api.agentpay.global/v1/wallet/top-ups/quote",
+            "description": "What a top-up costs: the fee of the payment provider, passed on at cost, on top of the amount. A bank transfer has no fee."
+          }
+        },
+        {
+          "name": "wallet.topup.list",
+          "request": {
+            "method": "GET",
+            "url": "https://api.agentpay.global/v1/wallet/top-ups",
+            "description": "Your top-ups, newest first, each with its amount, its fee and where it stands. Use it to see whether a top-up was paid."
+          }
+        },
+        {
+          "name": "wallet.topup.create",
+          "request": {
+            "method": "POST",
+            "url": "https://api.agentpay.global/v1/wallet/top-ups",
+            "description": "Opens a top-up of your wallet by card or stablecoin and says what to do so that it is paid.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount_cents\": 2000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{action_id}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get(\"allow_write\") !== pm.info.requestName || !pm.environment.get(\"action_id\")) {",
+                  "  pm.execution.skipRequest()",
+                  "} else {",
+                  "  pm.environment.unset(\"allow_write\")",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "wallet.bank.instructions",
+          "request": {
+            "method": "GET",
+            "url": "https://api.agentpay.global/v1/wallet/bank-transfers/instructions",
+            "description": "Where to send a bank transfer, and the reference code of your account that goes in its memo. A bank transfer has no fee."
+          }
+        }
+      ]
+    },
     {
       "name": "Cards",
       "item": [
         {
-          "name": "Create a card",
+          "name": "cards.card.list",
+          "request": {
+            "method": "GET",
+            "url": "https://api.agentpay.global/v1/cards",
+            "description": "Your cards, newest first: what each can still spend, what is pending, what it holds in your wallet."
+          }
+        },
+        {
+          "name": "cards.card.get",
+          "request": {
+            "method": "GET",
+            "url": "https://api.agentpay.global/v1/cards/card?card_id={{card_id}}",
+            "description": "One card of yours by its id, without its number: its status, its limit and what it spent. For the number to pay with, use POST /v1/cards/reveal."
+          }
+        },
+        {
+          "name": "cards.spend.get",
+          "request": {
+            "method": "GET",
+            "url": "https://api.agentpay.global/v1/cards/spend?card_id={{card_id}}",
+            "description": "Whether the purchase made with a card went through: not started, authorized, settled or declined, with the amount."
+          }
+        },
+        {
+          "name": "cards.card.create",
           "request": {
             "method": "POST",
+            "url": "https://api.agentpay.global/v1/cards",
+            "description": "Makes a payment card with a spending limit. The limit is set aside in your wallet until it is spent or the card is closed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"limit_cents\": 2000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"amount\": 20,\n  \"merchant\": \"namecheap\",\n  \"single_use\": true\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/v1/cards",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "cards"
-              ]
-            },
-            "description": "Mint a virtual card capped at `amount` (USD). Returns id, last4, exp, and spend_request_id."
-          }
-        },
-        {
-          "name": "Reveal a card",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/cards/{{cardId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "cards",
-                "{{cardId}}"
-              ]
-            },
-            "description": "Return the full PAN, CVC, and expiry. Set the `cardId` variable to a card id from Create a card."
-          }
-        },
-        {
-          "name": "Close a card",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/cards/{{cardId}}/close",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "cards",
-                "{{cardId}}",
-                "close"
-              ]
-            },
-            "description": "Close a card and release any unused reserve to your wallet."
-          }
-        },
-        {
-          "name": "Connect your own card",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/cards/connect",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "cards",
-                "connect"
-              ]
-            },
-            "description": "A one-hour, single-use link. The cardholder opens it on the phone they will approve purchases with, types their own card once and locks it with a passkey. AgentPay never holds the number in clear; the security code is never stored."
-          }
-        },
-        {
-          "name": "List cards",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/cards",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "cards"
-              ]
-            },
-            "description": "Every card on the account: connected cards (source own) first, then issued cards (source issued)."
-          }
-        },
-        {
-          "name": "Remove a connected card",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/cards/{{cardId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "cards",
-                "{{cardId}}"
-              ]
-            },
-            "description": "Removes a connected card and withdraws any purchase waiting on it. Issued cards are closed with POST /v1/cards/{id}/close."
-          }
-        }
-      ]
-    },
-    {
-      "name": "Spend",
-      "item": [
-        {
-          "name": "Get spend status",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/spend/{{spendRequestId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "spend",
-                "{{spendRequestId}}"
-              ]
-            },
-            "description": "Check whether a card was charged. Status: not_started, authorized, cleared, declined. Set `spendRequestId` from Create a card."
-          }
-        }
-      ]
-    },
-    {
-      "name": "Checkout",
-      "item": [
-        {
-          "name": "Start a checkout",
-          "request": {
-            "method": "POST",
-            "header": [
+              },
               {
-                "key": "Content-Type",
-                "value": "application/json"
+                "key": "Idempotency-Key",
+                "value": "{{action_id}}"
               }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"task\": \"buy the domain mooj.click for 1 year\",\n  \"merchant\": \"namecheap\",\n  \"amount\": 20,\n  \"confirm_pay\": false\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/v1/checkout",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "checkout"
-              ]
-            },
-            "description": "Async. Mooj drives the checkout. confirm_pay:false stops at review; true pays up to the cap. Returns checkout_id. Optional own_card_id: pay with a connected card; the checkout then stops at the review until the cardholder approves on their phone (needs_card_approval, approval_url)."
-          }
-        },
-        {
-          "name": "Get checkout status",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/checkout/{{checkoutId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "checkout",
-                "{{checkoutId}}"
-              ]
-            },
-            "description": "Poll a checkout. Status: queued, running, awaiting_approval, needs_login, submitted, blocked. Set `checkoutId` from Start a checkout."
-          }
-        }
-      ]
-    },
-    {
-      "name": "Connections",
-      "item": [
-        {
-          "name": "Create a connection",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get(\"allow_write\") !== pm.info.requestName || !pm.environment.get(\"action_id\")) {",
+                  "  pm.execution.skipRequest()",
+                  "} else {",
+                  "  pm.environment.unset(\"allow_write\")",
+                  "}"
+                ]
               }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"merchant\": \"namecheap\",\n  \"user_ref\": \"user-123\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/v1/connections",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "connections"
-              ]
-            },
-            "description": "Create a reusable merchant login. Returns connect_url (open it so the user signs in) and connection_id."
-          }
-        },
-        {
-          "name": "Complete a connection",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/connections/{{connectionId}}/complete",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "connections",
-                "{{connectionId}}",
-                "complete"
-              ]
-            },
-            "description": "Call after the user signs in at connect_url. Persists the login; status becomes connected."
-          }
-        },
-        {
-          "name": "List connections",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/connections",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "connections"
-              ]
-            },
-            "description": "List all connections for your account."
-          }
-        },
-        {
-          "name": "Get a connection",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/connections/{{connectionId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "connections",
-                "{{connectionId}}"
-              ]
-            },
-            "description": "Poll a single connection's status (pending / connected)."
-          }
-        },
-        {
-          "name": "Skip the passkey password",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"action\": \"skip\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/v1/connections/{{connectionId}}/passkey",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "connections",
-                "{{connectionId}}",
-                "passkey"
-              ]
-            },
-            "description": "When a checkout stopped with login_check passkey_password: keep the plain signed-in session and never ask the merchant password for the AgentPay passkey again on this connection."
-          }
-        },
-        {
-          "name": "Disconnect",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/connections/{{connectionId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "connections",
-                "{{connectionId}}"
-              ]
-            },
-            "description": "End the connection: the AgentPay key is destroyed first, the saved session deleted, the passkey entry removed at the merchant when possible. Poll the connection for passkey_status removed or removed_locally."
-          }
-        }
-      ]
-    },
-    {
-      "name": "Wallet",
-      "item": [
-        {
-          "name": "Read the wallet",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/wallet",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "wallet"
-              ]
-            },
-            "description": "Balance, available, reserved, pending, in dollars."
-          }
-        },
-        {
-          "name": "Top up by card or stablecoin",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/v1/wallet/funding-sessions",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "wallet",
-                "funding-sessions"
-              ]
-            },
-            "description": "Returns a Stripe Checkout url to open for the person. The wallet is credited when Stripe confirms (money.funded).",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"amount\": 50,\n  \"success_url\": \"https://yourapp.example/funded\",\n  \"cancel_url\": \"https://yourapp.example/cancelled\"\n}"
             }
-          }
+          ]
         },
         {
-          "name": "Top up by bank transfer",
+          "name": "cards.limit.set",
           "request": {
             "method": "POST",
+            "url": "https://api.agentpay.global/v1/cards/limit",
+            "description": "Changes the most a card can spend. A raise sets the difference aside in your wallet at once; a lowering gives the difference back after a waiting time.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"card_id\": \"{{card_id}}\",\n  \"limit_cents\": 2000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{action_id}}"
               }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/v1/wallet/bank-transfers",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "wallet",
-                "bank-transfers"
-              ]
-            },
-            "description": "Declares the transfer and returns the account to send to plus the reference code for the memo.",
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get(\"allow_write\") !== pm.info.requestName || !pm.environment.get(\"action_id\")) {",
+                  "  pm.execution.skipRequest()",
+                  "} else {",
+                  "  pm.environment.unset(\"allow_write\")",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cards.card.freeze",
+          "request": {
+            "method": "POST",
+            "url": "https://api.agentpay.global/v1/cards/freeze",
+            "description": "Freezes a card: it can pay nothing until it is unfrozen. What it holds in your wallet stays set aside.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"amount\": 500,\n  \"rail\": \"wire_domestic\",\n  \"currency\": \"USD\",\n  \"sent_on\": \"2026-09-26\",\n  \"idempotency_key\": \"transfer-2026-09-26-001\"\n}"
+              "raw": "{\n  \"card_id\": \"{{card_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{action_id}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get(\"allow_write\") !== pm.info.requestName || !pm.environment.get(\"action_id\")) {",
+                  "  pm.execution.skipRequest()",
+                  "} else {",
+                  "  pm.environment.unset(\"allow_write\")",
+                  "}"
+                ]
+              }
             }
+          ]
+        },
+        {
+          "name": "cards.card.unfreeze",
+          "request": {
+            "method": "POST",
+            "url": "https://api.agentpay.global/v1/cards/unfreeze",
+            "description": "Unfreezes a card you froze with POST /v1/cards/freeze, so it can pay again. The answer holds the card as it stands now.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"card_id\": \"{{card_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{action_id}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get(\"allow_write\") !== pm.info.requestName || !pm.environment.get(\"action_id\")) {",
+                  "  pm.execution.skipRequest()",
+                  "} else {",
+                  "  pm.environment.unset(\"allow_write\")",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cards.card.close",
+          "request": {
+            "method": "POST",
+            "url": "https://api.agentpay.global/v1/cards/close",
+            "description": "Closes a card for good. A card that was never charged gives what it holds back to your wallet at once, as does a settled card with no recent or pending charges; any other after a waiting time, less any charge that is still pending.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"card_id\": \"{{card_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{action_id}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get(\"allow_write\") !== pm.info.requestName || !pm.environment.get(\"action_id\")) {",
+                  "  pm.execution.skipRequest()",
+                  "} else {",
+                  "  pm.environment.unset(\"allow_write\")",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Stores",
+      "item": [
+        {
+          "name": "merchant-access.store.list",
+          "request": {
+            "method": "GET",
+            "url": "https://api.agentpay.global/v1/stores",
+            "description": "The stores AgentPay knows, with their addresses and whether each asks for a sign-in."
+          }
+        },
+        {
+          "name": "merchant-access.store.get",
+          "request": {
+            "method": "GET",
+            "url": "https://api.agentpay.global/v1/stores/store?store_id={{store_id}}",
+            "description": "What AgentPay knows about one store: whether it is known and whether it asks for a sign-in."
+          }
+        },
+        {
+          "name": "merchant-access.connection.list",
+          "request": {
+            "method": "GET",
+            "url": "https://api.agentpay.global/v1/stores/connections",
+            "description": "The stores where this account has a saved sign-in, and whether each saved sign-in still works."
+          }
+        },
+        {
+          "name": "merchant-access.connection.start",
+          "request": {
+            "method": "POST",
+            "url": "https://api.agentpay.global/v1/stores/connect",
+            "description": "Asks for a saved sign-in at a store. The owner signs in at the store themselves, once, behind the link in the answer. You never see a password.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"store_id\": \"{{store_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{action_id}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get(\"allow_write\") !== pm.info.requestName || !pm.environment.get(\"action_id\")) {",
+                  "  pm.execution.skipRequest()",
+                  "} else {",
+                  "  pm.environment.unset(\"allow_write\")",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "merchant-access.connection.check",
+          "request": {
+            "method": "POST",
+            "url": "https://api.agentpay.global/v1/stores/check",
+            "description": "Looks whether the saved sign-in at a store still works. Signed in, signed out or unknown; unknown counts as signed out.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"connection_id\": \"{{connection_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{action_id}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get(\"allow_write\") !== pm.info.requestName || !pm.environment.get(\"action_id\")) {",
+                  "  pm.execution.skipRequest()",
+                  "} else {",
+                  "  pm.environment.unset(\"allow_write\")",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "merchant-access.connection.remove",
+          "request": {
+            "method": "POST",
+            "url": "https://api.agentpay.global/v1/stores/disconnect",
+            "description": "Removes the saved sign-in at a store. It stops being used at once; AgentPay then removes it at the store and destroys what it kept.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"connection_id\": \"{{connection_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{action_id}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get(\"allow_write\") !== pm.info.requestName || !pm.environment.get(\"action_id\")) {",
+                  "  pm.execution.skipRequest()",
+                  "} else {",
+                  "  pm.environment.unset(\"allow_write\")",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Events",
+      "item": [
+        {
+          "name": "events.feed.list",
+          "request": {
+            "method": "GET",
+            "url": "https://api.agentpay.global/v1/events",
+            "description": "What happened on your account, oldest first from a cursor: money that arrived, every step of a charge, refunds, stops. For an agent with no public address."
           }
         }
       ]

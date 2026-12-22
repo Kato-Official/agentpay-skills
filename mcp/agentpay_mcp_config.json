@@ -2,9 +2,12 @@
   "mcpServers": {
     "agentpay": {
       "command": "npx",
-      "args": ["-y", "@agentpay-global/mcp"],
+      "args": [
+        "-y",
+        "@agentpay-global/mcp@0.4.0"
+      ],
       "env": {
-        "AGENTPAY_API_KEY": "mk_live_your_key_here"
+        "AGENTPAY_API_KEY": "${AGENTPAY_API_KEY}"
       }
     }
   }
